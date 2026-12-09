@@ -325,6 +325,81 @@ async def get_student_schedule(authorization: str = Header(None)):
             "subjects": subject_rows
         }
 
+    # Handle Irregular Students using student.irregularSubjects
+    irregular_subjects = student.get("irregularSubjects") or []
+    if not schedules_response and len(irregular_subjects) > 0:
+        term_label = format_term_label(student_sy, student_sem)
+        subject_rows = []
+        schedule_cache = {}
+
+        for irr in irregular_subjects:
+            if irr.get("droppedSubjectId"):
+                continue
+
+            sub_code = str(irr.get("subjectId", "")).strip().upper()
+            if not sub_code:
+                continue
+
+            t_year = str(irr.get("targetYear") or student_year).strip()
+            t_sec_raw = str(irr.get("targetSection") or student_section).strip()
+            t_sec_clean = t_sec_raw.replace("BSIT-", "").replace("BSIT", "").strip()
+            t_sem = str(irr.get("targetSemester") or student_sem).strip()
+            t_prog = str(irr.get("targetProgram") or student.get("course") or "BSIT").strip()
+
+            cache_key = (t_year, t_sec_clean, t_sem.lower())
+            if cache_key not in schedule_cache:
+                schedule_cache[cache_key] = await schedules_collection.find_one({
+                    "year": t_year,
+                    "semester": {"$regex": f"^{t_sem}", "$options": "i"},
+                    "$or": [
+                        {"section": t_sec_raw},
+                        {"section": t_sec_clean},
+                        {"section": f"{t_prog}-{t_sec_clean}"}
+                    ]
+                })
+
+            matched_sched = schedule_cache[cache_key]
+            meta = subject_meta_map.get(sub_code, {"title": sub_code, "units": 3})
+
+            matched_classes = [
+                cls for cls in (matched_sched.get("classes", []) if matched_sched else [])
+                if str(cls.get("subjectCode", "")).strip().upper() == sub_code
+            ]
+
+            if matched_classes:
+                for cls in matched_classes:
+                    start_t = format_minutes_to_time(cls.get("startTime"))
+                    end_t = format_minutes_to_time(cls.get("endTime"))
+                    subject_rows.append({
+                        "code": sub_code,
+                        "title": meta["title"],
+                        "units": meta["units"],
+                        "room": cls.get("roomName") or cls.get("roomId") or "Room 1",
+                        "section": cls.get("sectionName") or f"{t_prog} {t_year}{t_sec_clean}",
+                        "schedule": f"{cls.get('day', 'Mon')} {start_t}–{end_t}",
+                        "prof": cls.get("profName", "--"),
+                        "email": f"{cls.get('profName', 'prof').lower().replace(' ', '.').replace(',', '')}@btech.ph.education"
+                    })
+            else:
+                subject_rows.append({
+                    "code": sub_code,
+                    "title": meta["title"],
+                    "units": meta["units"],
+                    "room": "TBA",
+                    "section": f"{t_prog} {t_year}{t_sec_clean}",
+                    "schedule": "TBA",
+                    "prof": "--",
+                    "email": "--"
+                })
+
+        if subject_rows:
+            schedules_response[term_label] = {
+                "academic_year": term_label,
+                "year_level": f"{student_year}nd Year" if student_year == "2" else f"{student_year}st Year",
+                "subjects": subject_rows
+            }
+
+    # Default Block Schedule Lookup (Regular Students)
     if not schedules_response:
         clean_sec = student_section.replace("BSIT-", "").replace("BSIT", "").strip()
         query_schedule = await schedules_collection.find_one({
