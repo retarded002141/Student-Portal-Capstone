@@ -33,7 +33,7 @@ def send_otp_email(recipient_email: str, otp_code: str):
       </body>
     </html>
     """
-    # Force recipient to your registered Resend email during local development
+    # Route to verified Resend account email while using onboarding@resend.dev
     target_email = "justin.tamayo00214@gmail.com"
 
     payload = {
@@ -45,7 +45,7 @@ def send_otp_email(recipient_email: str, otp_code: str):
     try:
         response = requests.post(url, headers=headers, json=payload, timeout=10)
         if response.status_code in (200, 201):
-            logger.info(f"[HTTP SUCCESS] Dispatched OTP {otp_code} to {recipient_email} via Resend API")
+            logger.info(f"[HTTP SUCCESS] Dispatched OTP {otp_code} to {target_email} via Resend API")
             return True
         else:
             logger.error(f"[HTTP ERROR] Status {response.status_code}: {response.text}")
@@ -83,10 +83,12 @@ def send_password_reset_email(recipient_email: str, otp_code: str):
       </body>
     </html>
     """
+    # Route to verified Resend account email while using onboarding@resend.dev
+    target_email = "justin.tamayo00214@gmail.com"
 
     payload = {
         "from": "Student Portal <onboarding@resend.dev>",
-        "to": [recipient_email],
+        "to": [target_email],
         "subject": f"{otp_code} is your Password Reset Code",
         "html": html_content,
     }
@@ -94,7 +96,7 @@ def send_password_reset_email(recipient_email: str, otp_code: str):
     try:
         response = requests.post(url, headers=headers, json=payload, timeout=10)
         if response.status_code in (200, 201):
-            logger.info(f"[HTTP SUCCESS] Dispatched Password Reset OTP {otp_code} to {recipient_email} via Resend API")
+            logger.info(f"[HTTP SUCCESS] Dispatched Password Reset OTP {otp_code} to {target_email} via Resend API")
             return True
         else:
             logger.error(f"[HTTP ERROR] Status {response.status_code}: {response.text}")
